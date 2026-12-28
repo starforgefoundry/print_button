@@ -3,29 +3,23 @@
 #include <ArduinoJson.h>
 #include <WebServer.h>
 
-#include "bambuddy-client.h"
+#include "button-app.h"
+#include "farm-client.h"
 #include "network-manager.h"
-#include "printer-monitor.h"
 #include "settings-store.h"
-#include "status-light.h"
 
 class DeviceController {
  public:
-  DeviceController(Settings &settings, SettingsStore &store, BambuddyClient &client, PrinterMonitor &monitor,
-                   NetworkManager &network, StatusLight &light);
+  DeviceController(Settings &settings, SettingsStore &store, FarmClient &client, ButtonApp &app, NetworkManager &network);
   void begin();
   void loop();
 
  private:
   void serveUi();
   void getDevice();
-  void saveSettings();
-  void listPrinters();
-  void identify();
-  void clearPlate();
+  void saveServer();
   void scanNetworks();
   void saveWifi();
-  void listPeers();
   void notFound();
 
   bool readBody(JsonDocument &body);
@@ -35,10 +29,9 @@ class DeviceController {
 
   Settings &settings_;
   SettingsStore &store_;
-  BambuddyClient &client_;
-  PrinterMonitor &monitor_;
+  FarmClient &client_;
+  ButtonApp &app_;
   NetworkManager &network_;
-  StatusLight &light_;
   WebServer server_;
   uint32_t rebootAt_ = 0;
 };

@@ -7,9 +7,8 @@
   import { Button } from '$lib/components/ui/button'
   import { DeviceManager } from '$lib/device/device-manager.svelte'
   import StatusCard from './components/StatusCard.svelte'
-  import BambuddyCard from './components/BambuddyCard.svelte'
+  import ServerCard from './components/ServerCard.svelte'
   import WifiCard from './components/WifiCard.svelte'
-  import PeersCard from './components/PeersCard.svelte'
 
   const manager = new DeviceManager()
   onMount(() => manager.start())
@@ -48,12 +47,9 @@
   {/if}
 
   {#if manager.device}
-    <StatusCard {manager} device={manager.device} />
-    <BambuddyCard {manager} device={manager.device} />
+    <StatusCard device={manager.device} />
+    <ServerCard {manager} device={manager.device} />
     <WifiCard {manager} device={manager.device} />
-    {#if manager.device.wifiConnected}
-      <PeersCard {manager} device={manager.device} />
-    {/if}
     <p class="text-muted-foreground text-center font-mono text-xs">
       v{manager.device.firmwareVersion} · {manager.device.mac}
     </p>

@@ -5,10 +5,7 @@
 
 namespace {
 constexpr const char *HOSTNAME_PREFIX = "printbutton-";
-constexpr const char *MDNS_SERVICE = "printbutton";
-constexpr const char *MDNS_PROTOCOL = "tcp";
-constexpr const char *TXT_PRINTER = "printer";
-constexpr uint16_t HTTP_PORT = 80;
+constexpr const char *NTP_SERVERS[] = {"pool.ntp.org", "time.cloudflare.com"};
 constexpr uint16_t DNS_PORT = 53;
 constexpr uint32_t PORTAL_AFTER_MS = 20000;
 
@@ -21,14 +18,12 @@ String chipSuffix() {
 }
 }  // namespace
 
-NetworkManager::NetworkManager(StatusLight &light) : light_(light) {}
-
 void NetworkManager::begin(const Settings &settings) {
   WiFi.mode(WIFI_STA);
   hostname_ = HOSTNAME_PREFIX + chipSuffix();
-  printerName_ = settings.printerName;
   WiFi.setHostname(hostname_.c_str());
   WiFi.setAutoReconnect(true);
+  configTime(0, 0, NTP_SERVERS[0], NTP_SERVERS[1]);
 
   hasCredentials_ = settings.wifiSsid.length() > 0;
   disconnectedSince_ = millis();
@@ -50,7 +45,6 @@ void NetworkManager::loop() {
   }
 
   if (!portalActive_ && millis() - disconnectedSince_ >= PORTAL_AFTER_MS) startPortal();
-  if (portalActive_) light_.setState(IndicatorState::SETUP);
 }
 
 bool NetworkManager::connected() const { return WiFi.isConnected(); }
@@ -64,7 +58,6 @@ void NetworkManager::startPortal() {
   WiFi.softAP(hostname_.c_str());
   dns_.start(DNS_PORT, "*", WiFi.softAPIP());
   portalActive_ = true;
-  light_.setState(IndicatorState::SETUP);
   if (!mdnsStarted_) startMdns();
 }
 
@@ -75,27 +68,7 @@ void NetworkManager::stopPortal() {
   portalActive_ = false;
 }
 
-void NetworkManager::startMdns() {
-  if (!MDNS.begin(hostname_.c_str())) return;
-  MDNS.addService(MDNS_SERVICE, MDNS_PROTOCOL, HTTP_PORT);
-  MDNS.addServiceTxt(MDNS_SERVICE, MDNS_PROTOCOL, TXT_PRINTER, printerName_);
-  mdnsStarted_ = true;
-}
-
-void NetworkManager::advertisePrinter(const String &printerName) {
-  printerName_ = printerName;
-  if (mdnsStarted_) MDNS.addServiceTxt(MDNS_SERVICE, MDNS_PROTOCOL, TXT_PRINTER, printerName_);
-}
-
-void NetworkManager::listPeers(JsonArray out) {
-  int count = MDNS.queryService(MDNS_SERVICE, MDNS_PROTOCOL);
-  for (int i = 0; i < count; i++) {
-    JsonObject peer = out.add<JsonObject>();
-    peer["hostname"] = MDNS.hostname(i);
-    peer["ip"] = MDNS.IP(i).toString();
-    peer["printerName"] = MDNS.txt(i, TXT_PRINTER);
-  }
-}
+void NetworkManager::startMdns() { mdnsStarted_ = MDNS.begin(hostname_.c_str()); }
 
 void NetworkManager::scanNetworks(JsonArray out) {
   int count = WiFi.scanNetworks();
