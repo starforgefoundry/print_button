@@ -5,7 +5,7 @@
 namespace {
 constexpr int WIDTH = 128;
 constexpr int LINE_HEIGHT = 16;
-constexpr int CHAR_WIDTH = 8;
+constexpr int GLYPH_WIDTH = 8;
 constexpr uint32_t PAUSE_MS = 1500;
 constexpr uint32_t MS_PER_PIXEL = 25;
 constexpr int BAR_TOP = 18;
@@ -18,7 +18,7 @@ int Marquee::offsetAt(const std::string &text, uint32_t now) {
     text_ = text;
     startedAt_ = now;
   }
-  const int hidden = std::max(0, int(text.size()) * CHAR_WIDTH - WIDTH);
+  const int hidden = std::max(0, int(text.size()) * GLYPH_WIDTH - WIDTH);
   const uint32_t moveMs = hidden * MS_PER_PIXEL;
   const uint32_t elapsed = (now - startedAt_) % (PAUSE_MS + moveMs + PAUSE_MS);
   if (elapsed < PAUSE_MS) return 0;
