@@ -1,6 +1,7 @@
 [tools]
 node = "lts"
 pnpm = "latest"
+go = "1.27"
 
 [tasks."ui:install"]
 dir = "web"
@@ -22,6 +23,21 @@ description = "Build firmware"
 dir = "firmware"
 depends = ["ui:build"]
 run = "pio run"
+
+[tasks.test]
+description = "Run the logic tests on the computer"
+dir = "firmware"
+run = "pio test -e native"
+
+[tasks.screens]
+description = "Write a picture of each display state to docs/screens"
+dir = "firmware"
+run = ["pio run -e screens", ".pio/build/screens/program ../docs/screens"]
+
+[tasks.fake-server]
+description = "Run a test server for the button protocol"
+dir = "tools/fake-server"
+run = "go run ."
 
 [tasks.flash]
 description = "Build and flash a button (PORT=/dev/cu.usbserial-xxx)"

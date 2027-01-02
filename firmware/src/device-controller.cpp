@@ -2,36 +2,27 @@
 
 #include <WiFi.h>
 
+#include "server-address.h"
 #include "web-ui.h"
 
 namespace {
 constexpr uint16_t HTTP_PORT = 80;
 constexpr uint32_t REBOOT_DELAY_MS = 1000;
-constexpr const char *FIRMWARE_VERSION = "1.0.0";
+constexpr const char *FIRMWARE_VERSION = "2.0.0";
 constexpr const char *CONTENT_JSON = "application/json";
 constexpr const char *CONTENT_HTML = "text/html";
 }  // namespace
 
-DeviceController::DeviceController(Settings &settings, SettingsStore &store, BambuddyClient &client,
-                                   PrinterMonitor &monitor, NetworkManager &network, StatusLight &light)
-    : settings_(settings),
-      store_(store),
-      client_(client),
-      monitor_(monitor),
-      network_(network),
-      light_(light),
-      server_(HTTP_PORT) {}
+DeviceController::DeviceController(Settings &settings, SettingsStore &store, FarmClient &client, ButtonApp &app,
+                                   NetworkManager &network)
+    : settings_(settings), store_(store), client_(client), app_(app), network_(network), server_(HTTP_PORT) {}
 
 void DeviceController::begin() {
   server_.on("/", HTTP_GET, [this] { serveUi(); });
   server_.on("/api/device", HTTP_GET, [this] { getDevice(); });
-  server_.on("/api/settings", HTTP_POST, [this] { saveSettings(); });
-  server_.on("/api/printers", HTTP_POST, [this] { listPrinters(); });
-  server_.on("/api/identify", HTTP_POST, [this] { identify(); });
-  server_.on("/api/clear-plate", HTTP_POST, [this] { clearPlate(); });
+  server_.on("/api/server", HTTP_POST, [this] { saveServer(); });
   server_.on("/api/wifi/networks", HTTP_GET, [this] { scanNetworks(); });
   server_.on("/api/wifi", HTTP_POST, [this] { saveWifi(); });
-  server_.on("/api/peers", HTTP_GET, [this] { listPeers(); });
   server_.onNotFound([this] { notFound(); });
   server_.begin();
 }
@@ -56,57 +47,31 @@ void DeviceController::getDevice() {
   doc["wifiSsid"] = settings_.wifiSsid;
   doc["wifiConnected"] = network_.connected();
   doc["rssi"] = WiFi.RSSI();
-  doc["bambuddyUrl"] = settings_.bambuddyUrl;
-  doc["hasApiKey"] = settings_.apiKey.length() > 0;
-  doc["printerId"] = settings_.printerId;
-  doc["printerName"] = settings_.printerName;
-  doc["indicator"] = indicatorStateName(light_.state());
-  doc["printerState"] = monitor_.status().state;
-  doc["error"] = monitor_.lastError();
+  doc["serverUrl"] = settings_.serverUrl;
+  doc["hasToken"] = !settings_.token.isEmpty();
+  const View view = app_.view();
+  for (const std::string &line : view.lines) doc["lines"].add(line);
+  doc["ledColor"] = view.led.color;
+  doc["error"] = callErrorText(app_.error());
   sendJson(200, doc);
 }
 
-void DeviceController::saveSettings() {
+void DeviceController::saveServer() {
   JsonDocument body;
   if (!readBody(body)) return;
 
-  String url = body["bambuddyUrl"] | settings_.bambuddyUrl;
-  String apiKey = body["apiKey"] | "";
-  if (apiKey.isEmpty()) apiKey = settings_.apiKey;
+  const String url = FarmClient::normalizeUrl(body["url"] | "");
+  if (url.isEmpty()) return sendError(400, "Server address is not valid");
 
-  settings_.bambuddyUrl = url;
-  settings_.apiKey = apiKey;
-  settings_.printerId = body["printerId"] | 0;
-  settings_.printerName = body["printerName"] | "";
-  store_.saveBambuddy(settings_.bambuddyUrl, settings_.apiKey, settings_.printerId, settings_.printerName);
+  String token = body["token"] | "";
+  if (token.isEmpty() && url == settings_.serverUrl) token = settings_.token;
+  if (!isValidToken(token.c_str())) return sendError(400, "Type the token of this button");
 
-  monitor_.configure(settings_);
-  network_.advertisePrinter(settings_.printerName);
-  sendOk();
-}
-
-void DeviceController::listPrinters() {
-  JsonDocument body;
-  if (!readBody(body)) return;
-
-  BambuddyServer server{body["bambuddyUrl"] | settings_.bambuddyUrl, body["apiKey"] | ""};
-  if (server.apiKey.isEmpty()) server.apiKey = settings_.apiKey;
-
-  JsonDocument printers;
-  ApiResult result = client_.listPrinters(server, printers.to<JsonArray>());
-  if (result != ApiResult::OK) return sendError(502, apiResultMessage(result));
-  sendJson(200, printers);
-}
-
-void DeviceController::identify() {
-  light_.identify();
-  sendOk();
-}
-
-void DeviceController::clearPlate() {
-  if (!settings_.hasPrinter()) return sendError(400, "No printer selected");
-  ApiResult result = monitor_.clearPlate();
-  if (result != ApiResult::OK) return sendError(502, apiResultMessage(result));
+  settings_.serverUrl = url;
+  settings_.token = token;
+  store_.saveServer(url, token);
+  client_.configure(url, token);
+  app_.restart();
   sendOk();
 }
 
@@ -126,12 +91,6 @@ void DeviceController::saveWifi() {
   store_.saveWifi(ssid, body["password"] | "");
   sendOk();
   rebootAt_ = millis() + REBOOT_DELAY_MS;
-}
-
-void DeviceController::listPeers() {
-  JsonDocument peers;
-  network_.listPeers(peers.to<JsonArray>());
-  sendJson(200, peers);
 }
 
 void DeviceController::notFound() {

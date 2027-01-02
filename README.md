@@ -1,37 +1,48 @@
 # Print Button
 
-M5Stack AtomS3 Lite firmware that shows a Bambuddy printer's state and clears the plate on press.
+M5Stack AtomS3 Lite firmware with a 128x32 SSD1306 display. It shows the state of one printer from OrionFarm, and it clears the bed with a hold of 1 second.
 
-| LED | Meaning |
-| --- | --- |
-| Red | Printing |
-| Yellow | Print finished, waiting for the plate to be cleared. Press to clear. |
-| Green | Idle |
-| Blue pulse | Connecting to Wi-Fi, or setup hotspot is up |
-| Cyan pulse | No printer selected |
-| Dim magenta | Printer or Bambuddy unreachable |
-| Magenta blink | Bambuddy rejected the API key |
-| White blink | Identify (10 s) |
-| White flash | Plate clear accepted |
+The server sends the LED, the two text lines and the permitted press. The firmware has three states of its own, all with a cyan LED:
 
-## Build and flash
+| Display | LED | Meaning |
+| --- | --- | --- |
+| `Setup` | Pulse | No Wi-Fi network, server address or token, or the server refused the token. Line 2 shows the hotspot or the IP address. |
+| `No Wi-Fi` | Fast | The network does not answer. Line 2 shows the hotspot, which starts after 20 s. |
+| `No server` | Slow | No reply yet, or 3 failed calls. Line 2 shows the reason. |
+
+Pictures of all states: [docs/screens](docs/screens).
+
+## Wiring
+
+The display uses the Grove port: SDA on G2, SCL on G1. Other pins: `OLED_SDA_PIN` and `OLED_SCL_PIN` in `secrets.ini`.
+
+## Build and test
 
 ```sh
 cp firmware/secrets.ini.example firmware/secrets.ini   # optional defaults
+mise run build
+mise run test
+mise run screens                                        # writes docs/screens
 mise run flash                                          # PORT=/dev/cu.usbserial-xxx mise run flash
 ```
 
-`secrets.ini` values are defaults baked into every button. Settings saved in the web UI take priority.
-
 ## Setup
 
-1. Flash every button with the same `secrets.ini` so they all join Wi-Fi.
-2. Open any button at `http://printbutton-xxxxxx.local`. The "Buttons on this network" card lists the others.
-3. On each button, press **Identify** to find it, then pick its printer and save.
+1. Connect to the hotspot `printbutton-xxxxxx` and select the Wi-Fi network.
+2. Open the IP address that the display shows.
+3. Type the server address and the token of the button.
 
-Without Wi-Fi credentials, or if the network can't be joined within 20 s, the button starts a `printbutton-xxxxxx` hotspot with a captive portal.
+A different server address always needs the token again.
 
-The API key needs the **Control printer** permission in Bambuddy.
+## Test server
+
+```sh
+mise run fake-server -- -listen 0.0.0.0:8099 -token test-token
+curl -X POST -H 'Authorization: Bearer test-token' http://127.0.0.1:8099/fake/state/printing
+curl -X POST -H 'Authorization: Bearer test-token' http://127.0.0.1:8099/fake/identify
+```
+
+The firmware accepts `http://` only for the host in the build setting `PLAIN_HTTP_HOST`.
 
 ## UI development
 
